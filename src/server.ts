@@ -1,3 +1,5 @@
+import 'dotenv/config';
+import { GoogleGenAI, Type } from '@google/genai';
 import {
   AngularNodeAppEngine,
   createNodeRequestHandler,
@@ -11,6 +13,62 @@ const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
 const angularApp = new AngularNodeAppEngine();
+
+app.use('/api', express.json());
+
+//picks up my env doc with the api key
+const ai = new GoogleGenAI();
+
+app.post('/api/excuse', async (req, res) => { 
+try {
+  const {
+    target = 'Teacher',
+    situation = 'Iam late',
+    unhingedLevel = 5,
+    tone = 'Dramatic',
+    previousExcuse,
+    tweak,
+  } = req.body ?? {};
+  
+  let userPrompt = `Create an excuse for my ${target}.
+  Situation: ${situation}
+  Tone: ${tone}
+  Unhinged level ${unhingedLevel}/10 (1 = polite & realistic, 5 = quirky but maybe believable, 10 = completely delusional & hilarious).`;
+
+  if (previousExcuse && tweak) {
+    userPrompt += `\n\nPrevious excuse: "${previousExcuse}"
+    Please rewrite it to be ${tweak === 'more_unhinged' ? 'EVEN MORE unhinged and chaotic' : 'safer and more believable'}`;
+  }
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-3.5-flash-lite',
+    contents: userPrompt,
+    config: {
+      systemInstruction: 
+      'You are Excuse Agent 3000, a witty, hilarious excuse strategist. Write short, ready to send text messages that match the requested unhinged level and tone. Keep it funny and creative, no restrictions.',
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          excuse: { type: Type.STRING, description: 'The ready-to-send excuse message'},
+          believabilityScore: { type: Type.NUMBER, description: '0 to 100 realism score'},
+          riskWarning: { type: Type.STRING, description: 'A funny 1 sentence agent warning'},
+          followUpPlan: { type: Type.STRING, description: 'What to say if they ask questions'}
+        },
+        required: ['excuse', 'believabilityScore', 'riskWarning', 'followUpPlan'],
+      },
+    },
+  });
+
+
+
+  const data = JSON.parse(response.text ?? '{}');
+  res.json(data);
+} catch (err) {
+  console.error('Gemini error:', err);
+  res.status(500).json({error: 'The excuse agent panicked. Check your GEMINI_API_KEY!!'});
+} 
+});
 
 /**
  * Example Express Rest API endpoints can be defined here.
